@@ -1,0 +1,453 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  ADMIN
+  FACULTY
+  MENTOR
+  STUDENT
+}
+
+enum EnrollmentStatus {
+  ACTIVE
+  INACTIVE
+  COMPLETED
+  WITHDRAWN
+}
+
+enum AttendanceStatus {
+  PRESENT
+  ABSENT
+  LATE
+  EXCUSED
+}
+
+enum AssignmentStatus {
+  DRAFT
+  PUBLISHED
+  CLOSED
+  ARCHIVED
+}
+
+enum AssignmentSubmissionStatus {
+  ASSIGNED
+  SUBMITTED
+  LATE
+  EXCUSED
+  MISSING
+}
+
+enum PerformanceCategory {
+  ASSESSMENT
+  QUIZ
+  EXAM
+  PROJECT
+  PARTICIPATION
+}
+
+enum EngagementType {
+  CLASS_PARTICIPATION
+  PLATFORM_ACTIVITY
+  MENTOR_CHECK_IN
+  OTHER
+}
+
+enum FeedbackCategory {
+  ACADEMIC
+  ATTENDANCE
+  ENGAGEMENT
+  WELLBEING
+  GENERAL
+}
+
+enum FeedbackVisibility {
+  INTERNAL
+  STUDENT
+}
+
+enum RiskLevel {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum RiskSource {
+  MANUAL
+  AI
+}
+
+enum RiskStatus {
+  OPEN
+  MONITORING
+  RESOLVED
+  DISMISSED
+}
+
+enum AIInsightStatus {
+  PENDING_REVIEW
+  ACCEPTED
+  DISMISSED
+}
+
+enum InterventionStatus {
+  OPEN
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum InterventionPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum InterventionActionType {
+  NOTE
+  OUTREACH
+  MEETING
+  REFERRAL
+  STATUS_CHANGE
+}
+
+model Workspace {
+  id                  String               @id @default(cuid())
+  name                String
+  slug                String               @unique
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @updatedAt
+  users               User[]
+  departments         Department[]
+  students            Student[]
+  attendanceRecords   Attendance[]
+  assignments         Assignment[]
+  assignmentSubmissions AssignmentSubmission[]
+  performanceRecords  Performance[]
+  engagementRecords   Engagement[]
+  feedbackEntries     Feedback[]
+  riskAssessments     RiskAssessment[]
+  aiInsights          AIInsight[]
+  interventions       Intervention[]
+  interventionActions InterventionAction[]
+  auditLogs           AuditLog[]
+}
+
+model User {
+  id                    String                 @id @default(cuid())
+  workspaceId           String
+  email                 String
+  displayName           String
+  role                  UserRole               @default(FACULTY)
+  isActive              Boolean                @default(true)
+  departmentId          String?
+  createdAt             DateTime               @default(now())
+  updatedAt             DateTime               @updatedAt
+  workspace             Workspace              @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  department            Department?            @relation("DepartmentMembers", fields: [departmentId], references: [id], onDelete: SetNull)
+  studentProfile        Student?               @relation("StudentAccount")
+  mentoredStudents      Student[]              @relation("StudentMentor")
+  createdAssignments    Assignment[]           @relation("AssignmentCreator")
+  recordedSubmissions   AssignmentSubmission[] @relation("SubmissionRecorder")
+  recordedAttendance    Attendance[]           @relation("AttendanceRecorder")
+  recordedPerformance   Performance[]          @relation("PerformanceRecorder")
+  recordedEngagement    Engagement[]           @relation("EngagementRecorder")
+  authoredFeedback      Feedback[]             @relation("FeedbackAuthor")
+  createdAssessments    RiskAssessment[]       @relation("RiskAssessmentCreator")
+  reviewedAIInsights    AIInsight[]            @relation("AIInsightReviewer")
+  openedInterventions   Intervention[]         @relation("InterventionOpener")
+  ownedInterventions    Intervention[]         @relation("InterventionOwner")
+  interventionActions   InterventionAction[]
+  auditLogs             AuditLog[]
+
+  @@unique([workspaceId, email])
+  @@index([workspaceId, role])
+  @@index([workspaceId, departmentId])
+}
+
+model Department {
+  id          String       @id @default(cuid())
+  workspaceId String
+  name        String
+  code        String
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+  workspace   Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  members     User[]       @relation("DepartmentMembers")
+  students    Student[]
+  assignments Assignment[]
+
+  @@unique([workspaceId, code])
+  @@unique([workspaceId, name])
+  @@index([workspaceId])
+}
+
+model Student {
+  id                String             @id @default(cuid())
+  workspaceId       String
+  studentNumber     String
+  givenName         String
+  familyName        String
+  enrollmentStatus  EnrollmentStatus   @default(ACTIVE)
+  departmentId      String?
+  mentorId          String?
+  userId            String?            @unique
+  enrolledAt        DateTime?
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+  workspace         Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  department        Department?        @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  mentor            User?              @relation("StudentMentor", fields: [mentorId], references: [id], onDelete: SetNull)
+  user              User?              @relation("StudentAccount", fields: [userId], references: [id], onDelete: SetNull)
+  attendanceRecords Attendance[]
+  assignmentSubmissions AssignmentSubmission[]
+  performanceRecords Performance[]
+  engagementRecords Engagement[]
+  feedbackEntries   Feedback[]
+  riskAssessments   RiskAssessment[]
+  aiInsights        AIInsight[]
+  interventions     Intervention[]
+
+  @@unique([workspaceId, studentNumber])
+  @@index([workspaceId, departmentId])
+  @@index([workspaceId, mentorId])
+  @@index([workspaceId, enrollmentStatus])
+}
+
+model Attendance {
+  id             String           @id @default(cuid())
+  workspaceId    String
+  studentId      String
+  attendanceDate DateTime         @db.Date
+  status         AttendanceStatus
+  recordedById   String?
+  note           String?
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+  workspace      Workspace        @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  student        Student          @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  recordedBy     User?            @relation("AttendanceRecorder", fields: [recordedById], references: [id], onDelete: SetNull)
+
+  @@unique([workspaceId, studentId, attendanceDate])
+  @@index([workspaceId, attendanceDate])
+  @@index([workspaceId, studentId, attendanceDate])
+}
+
+model Assignment {
+  id           String           @id @default(cuid())
+  workspaceId  String
+  departmentId String?
+  createdById  String
+  title        String
+  description  String?
+  status       AssignmentStatus @default(DRAFT)
+  dueAt        DateTime?
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+  workspace    Workspace        @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  department   Department?      @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  createdBy    User             @relation("AssignmentCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  submissions  AssignmentSubmission[]
+  performanceRecords Performance[]
+
+  @@index([workspaceId, departmentId, status])
+  @@index([workspaceId, dueAt])
+}
+
+model AssignmentSubmission {
+  id            String                     @id @default(cuid())
+  workspaceId   String
+  assignmentId  String
+  studentId     String
+  recordedById  String?
+  status        AssignmentSubmissionStatus @default(ASSIGNED)
+  submittedAt   DateTime?
+  dueAtSnapshot DateTime?
+  note          String?
+  createdAt     DateTime                   @default(now())
+  updatedAt     DateTime                   @updatedAt
+  workspace     Workspace                  @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  assignment    Assignment                 @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  student       Student                    @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  recordedBy    User?                      @relation("SubmissionRecorder", fields: [recordedById], references: [id], onDelete: SetNull)
+
+  @@unique([workspaceId, assignmentId, studentId])
+  @@index([workspaceId, studentId, status])
+  @@index([workspaceId, assignmentId, status])
+  @@index([workspaceId, submittedAt])
+}
+
+model Performance {
+  id           String              @id @default(cuid())
+  workspaceId  String
+  studentId    String
+  assignmentId String?
+  recordedById String?
+  category     PerformanceCategory
+  score        Decimal             @db.Decimal(6, 2)
+  maxScore     Decimal             @db.Decimal(6, 2)
+  recordedAt   DateTime
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
+  workspace    Workspace           @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  student      Student             @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  assignment   Assignment?         @relation(fields: [assignmentId], references: [id], onDelete: SetNull)
+  recordedBy   User?               @relation("PerformanceRecorder", fields: [recordedById], references: [id], onDelete: SetNull)
+
+  @@index([workspaceId, studentId, recordedAt])
+  @@index([workspaceId, assignmentId])
+}
+
+model Engagement {
+  id           String         @id @default(cuid())
+  workspaceId  String
+  studentId    String
+  recordedById String?
+  type         EngagementType
+  score        Int
+  source       String?
+  observedAt   DateTime
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+  workspace    Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  student      Student        @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  recordedBy   User?          @relation("EngagementRecorder", fields: [recordedById], references: [id], onDelete: SetNull)
+
+  @@index([workspaceId, studentId, observedAt])
+  @@index([workspaceId, type, observedAt])
+}
+
+model Feedback {
+  id           String             @id @default(cuid())
+  workspaceId  String
+  studentId    String
+  authorId     String
+  category     FeedbackCategory
+  visibility   FeedbackVisibility @default(INTERNAL)
+  content      String
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+  workspace    Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  student      Student            @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  author       User               @relation("FeedbackAuthor", fields: [authorId], references: [id], onDelete: Restrict)
+
+  @@index([workspaceId, studentId, createdAt])
+  @@index([workspaceId, visibility, createdAt])
+}
+
+model RiskAssessment {
+  id           String       @id @default(cuid())
+  workspaceId  String
+  studentId    String
+  createdById  String?
+  source       RiskSource
+  level        RiskLevel
+  score        Int?
+  status       RiskStatus   @default(OPEN)
+  rationale    String
+  factors      Json?
+  assessedAt   DateTime
+  resolvedAt   DateTime?
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+  workspace    Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  student      Student      @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  createdBy    User?        @relation("RiskAssessmentCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  aiInsights   AIInsight[]
+  interventions Intervention[]
+
+  @@index([workspaceId, studentId, status, assessedAt])
+  @@index([workspaceId, level, status])
+}
+
+model AIInsight {
+  id               String          @id @default(cuid())
+  workspaceId      String
+  studentId        String?
+  riskAssessmentId String?
+  reviewedById     String?
+  insightType      String
+  modelVersion     String
+  summary          String
+  payload          Json?
+  status           AIInsightStatus @default(PENDING_REVIEW)
+  generatedAt      DateTime        @default(now())
+  reviewedAt       DateTime?
+  workspace        Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  student          Student?        @relation(fields: [studentId], references: [id], onDelete: SetNull)
+  riskAssessment   RiskAssessment? @relation(fields: [riskAssessmentId], references: [id], onDelete: SetNull)
+  reviewedBy       User?           @relation("AIInsightReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+
+  @@index([workspaceId, status, generatedAt])
+  @@index([workspaceId, studentId, generatedAt])
+  @@index([workspaceId, riskAssessmentId])
+}
+
+model Intervention {
+  id               String               @id @default(cuid())
+  workspaceId      String
+  studentId        String
+  riskAssessmentId String?
+  openedById       String
+  ownerId          String?
+  title            String
+  description      String?
+  status           InterventionStatus   @default(OPEN)
+  priority         InterventionPriority @default(MEDIUM)
+  dueAt            DateTime?
+  startedAt        DateTime?
+  completedAt      DateTime?
+  createdAt        DateTime             @default(now())
+  updatedAt        DateTime             @updatedAt
+  workspace        Workspace            @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  student          Student              @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  riskAssessment   RiskAssessment?      @relation(fields: [riskAssessmentId], references: [id], onDelete: SetNull)
+  openedBy         User                 @relation("InterventionOpener", fields: [openedById], references: [id], onDelete: Restrict)
+  owner            User?                @relation("InterventionOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  actions          InterventionAction[]
+
+  @@index([workspaceId, studentId, status])
+  @@index([workspaceId, ownerId, status])
+  @@index([workspaceId, priority, dueAt])
+}
+
+model InterventionAction {
+  id             String                 @id @default(cuid())
+  workspaceId    String
+  interventionId String
+  actorId        String
+  type           InterventionActionType
+  note           String?
+  actionAt       DateTime               @default(now())
+  workspace      Workspace              @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  intervention   Intervention           @relation(fields: [interventionId], references: [id], onDelete: Cascade)
+  actor          User                   @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([workspaceId, interventionId, actionAt])
+  @@index([workspaceId, actorId, actionAt])
+}
+
+model AuditLog {
+  id         String    @id @default(cuid())
+  workspaceId String
+  actorId    String?
+  action     String
+  entityType String
+  entityId   String
+  requestId  String?
+  metadata   Json?
+  createdAt  DateTime  @default(now())
+  workspace  Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  actor      User?     @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([workspaceId, entityType, entityId])
+  @@index([workspaceId, createdAt])
+  @@index([workspaceId, actorId, createdAt])
+}
